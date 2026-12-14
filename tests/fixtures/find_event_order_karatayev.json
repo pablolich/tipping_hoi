@@ -4,7 +4,8 @@
   "generator_source_file": null,
   "staging_note": null,
   "made_by": "review-1_responses/scratch/find_event_order/make_fixture.py",
-  "note": "Expected values from the baseline/patched re-scans of review-1_responses/scratch/find_event_order/ (REPORT.md); reclassified rays confirmed independently of find_event by a track_to_params! grid and ODE integration from either side of delta_u."
+  "note": "Expected values from the baseline/patched re-scans of review-1_responses/scratch/find_event_order/ (REPORT.md); reclassified rays confirmed independently of find_event by a track_to_params! grid and ODE integration from either side of delta_u.",
+  "find_zero_fix_note": "Since the find_zero fix (retake of a crossing step whose refinement is not clean) this ray's crossing is refined on the scanned branch: expected_delta moved from pre_find_zero_fix_delta (the overshoot, x_boundary_min = -29.4) to the patched find_event's value on the same machine, and the ray is now a stable crossing: the surviving block at the refined crossing is stable, so the order fix's test does not fire (it was `onset_not_located`: the off-branch crossing state, from which find_stability could not start); march_delta is an independent Newton march from x* (no HC tracker), bisected to 1e-14."
  },
  "model": {
   "karat_delta": [
@@ -885,14 +886,17 @@
  "rays": [
   {
    "ray_id": 102,
-   "kind": "onset_not_located",
+   "kind": "stable_crossing",
    "shipped_flag": "negative",
    "shipped_delta_c": 6.462198041875404,
    "baseline_delta_c": 6.4621980418754195,
    "delta_rtol": 1e-06,
    "expected_flag": "negative",
-   "expected_delta": 6.4621980418754195,
-   "x_boundary_min": -29.436946695933894
+   "expected_delta": 0.2017986292111673,
+   "x_boundary_min": -29.436946695933894,
+   "pre_find_zero_fix_kind": "onset_not_located",
+   "pre_find_zero_fix_delta": 6.4621980418754195,
+   "march_delta": 0.20179862926172018
   }
  ]
 }
