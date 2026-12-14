@@ -37,10 +37,34 @@ end
     return tracker
 end
 
+# Rejected steps find_zero retries per call (per recursion level).  HC's step!
+# rejects a step whose Newton corrector does not converge: x and t stay where
+# they were, the step size is cut (by 4, or by the corrector's contraction
+# estimate) and the tracker is still tracking, so the next step! is the retry.
+# 32 cuts by 4 take any step below the spacing of floats near t.
+const FIND_ZERO_MAX_REJECTIONS = 32
+
 # Refine the homotopy parameter where x[i] crosses zero by retracking on
 # progressively smaller t-intervals until x[i] is within tol of zero, or
-# until the tracker can no longer reduce the step.
-function find_zero(tracker, x_current, i, t_end, t_previous, tol)
+# until the tracker can no longer move.
+#
+# A step that does not move t is one of two things.  An accepted step of zero
+# length: the walk has reached the far end of its interval, or the next step is
+# below the spacing of floats near t — the end of the walk either way.  Or a
+# rejected step, which until 2026-12 was read the same way, so the refiner
+# returned where it stood, x[i] still outside the floor (the "no-progress
+# exit").  A rejected step is now retried, while the cut step still moves t,
+# up to FIND_ZERO_MAX_REJECTIONS times per call; `retried` counts the retries
+# over the whole recursion for the caller (find_event trusts a refinement that
+# needed one only after a retake, see refine_crossing).  A walk on which no
+# step is rejected is the old walk exactly.
+#
+# When the walk ends without x[i] inside the floor, the tracker is left on
+# the last accepted state of the deepest level reached, the one nearest the
+# crossing the refiner saw, and its t is returned; the caller can tell from
+# |x[i]| > tol.
+function find_zero(tracker, x_current, i, t_end, t_previous, tol;
+                   retried::Base.RefValue{Int}=Ref(0))
     init!(tracker, x_current, t_end, t_previous)
     keep_tracking = true
 
@@ -58,12 +82,19 @@ function find_zero(tracker, x_current, i, t_end, t_previous, tol)
     end
     set_refinement_options!(tracker, Δt)
 
+    rejections = 0
     while keep_tracking
         t_previous = tracker.state.t
         HomotopyContinuation.step!(tracker)
 
         Δt = abs(t_previous - tracker.state.t)
         if Δt == 0.0
+            if tracker.state.last_step_failed && rejections < FIND_ZERO_MAX_REJECTIONS &&
+               tracker.state.t′ != tracker.state.t
+                rejections += 1
+                retried[] += 1
+                continue
+            end
             t_end = tracker.state.t
             keep_tracking = false
         end
@@ -74,7 +105,8 @@ function find_zero(tracker, x_current, i, t_end, t_previous, tol)
             t_end = tracker.state.t
             keep_tracking = false
         elseif direction * real(xᵢ) < -tol
-            t_end = find_zero(tracker, x_current, i, tracker.state.t, t_previous, tol)
+            t_end = find_zero(tracker, x_current, i, tracker.state.t, t_previous, tol;
+                              retried=retried)
             keep_tracking = false
         end
     end
@@ -407,6 +439,102 @@ end
 auxiliary_tracker(tracker) =
     Tracker(tracker.homotopy; options=tracker.options)::typeof(tracker)
 
+# ─── A crossing step whose far end is not on the scanned branch ──────────────
+#
+# find_event refines a zero crossing from the far end of the step that found
+# it, walking find_zero back toward the step's near end.  That assumes the far
+# end lies on the branch the scan follows.  The main tracker has no step cap,
+# and on the rays with the largest overshoots in the shipped banks the far end
+# is elsewhere: one step lands on another branch of F = 0 with a species below
+# zero, and the walk back follows that branch, not the scanned one.  It then
+# either reaches the near end with the species still negative — find_zero
+# returns the near end's t with the other branch's state — or runs into that
+# branch's fold and stops when the step underflows.  `2_model_n_4_seed_52800050`
+# (standard, muB = -0.1), α = 0.2, ray 2: one step from δ = 0.909 (min x =
+# 0.18) to 2.867 (min x = -1.84), the walk back folds at δ = 2.571 with the
+# species at -1.57, and that was the stored δ_c; an independent Newton march
+# from x* puts the crossing at δ = 1.1035.  On the 25 worst rays examined (the
+# most negative stored crossings, eco-model banks included), retrying rejected
+# steps alone brings none of the 24 crossings to the march's value, and on one
+# (karatayev RMI n4 idx0050, ray 99) a retried walk does reach the floor — on
+# the other branch, at δ = 0.367 against 0.143.  Re-walking the step from its
+# near end brings all 24 there, and finds the 25th to end in a fold.
+#
+# So a refinement is trusted only when it is clean: every species below the
+# floor at the far end reached it, without a retried rejection, and at the
+# winner's crossing no other species is below the floor.  When it is not, the
+# step is retaken once: the main tracker restarts from the step's
+# near end — the last accepted state, on the scanned branch — with its step
+# capped at 1/RETAKE_SUBSTEPS of the step, and the scan goes on from there as
+# it always does: a crossing on one of the short steps is refined (find_zero on
+# a short bracket on the scanned branch), the stability and window tests run
+# on every short step, a branch that ends inside the step is a fold, and a
+# branch that clears the far end with every species present is scanned on, the
+# cap lifted.  The retake is not repeated: its refinement is accepted as it
+# comes, and if the crossing state is still not inside the floor (the
+# refiner's last state, the nearest to the crossing it reached, now on a
+# bracket of one short step on the scanned branch) the ray is counted
+# `unresolved`.  A ray whose crossing refinement is clean never retakes, and
+# if no step of find_zero was rejected on it, it comes out bit-identical: the
+# bookkeeping added to the main loop reads the tracker and never moves it.  If
+# the only rejection was in the re-alignment walk (refine_crossing), the event
+# and t_end are unchanged and the crossing state may have moved into the floor.
+const RETAKE_SUBSTEPS = 64
+
+# Run totals, so the rates are on record (as WindowStats).
+mutable struct ZeroStats
+    retried::Int     # rejected steps retried inside find_zero (crossing refinements, re-alignment included)
+    retakes::Int     # crossing steps retaken from their near end (at most one per ray)
+    unresolved::Int  # `negative` rays returned with the vanished species outside the floor, or another below it
+end
+ZeroStats() = ZeroStats(0, 0, 0)
+
+const FIND_ZERO_STATS = ZeroStats()
+
+function reset_zero_stats!(stats::ZeroStats=FIND_ZERO_STATS)
+    for f in fieldnames(ZeroStats)
+        setfield!(stats, f, 0)
+    end
+    return stats
+end
+
+zero_stats_dict(stats::ZeroStats=FIND_ZERO_STATS) =
+    Dict{String,Int}(String(f) => getfield(stats, f) for f in fieldnames(ZeroStats))
+
+# The crossing refinement find_event has always done: find_zero for every
+# species below -tol at the far end (t_cur, x_snap), from there back toward
+# t_previous; the largest t (the smallest perturbation) wins, and the tracker
+# is left on the winner's refined state.  Returns (t_end, best_i, clean).
+function refine_crossing(tracker, x_snap, neg_indices, t_cur, t_previous, tol)
+    retried = Ref(0)
+    best_i = neg_indices[1]
+    t_end = find_zero(tracker, copy(x_snap), best_i, t_cur, t_previous, tol; retried=retried)
+    clean = abs(real(tracker.state.x[best_i])) <= tol
+    for i in neg_indices[2:end]
+        t_i = find_zero(tracker, copy(x_snap), i, t_cur, t_previous, tol; retried=retried)
+        clean &= abs(real(tracker.state.x[i])) <= tol
+        if real(t_i) > real(t_end)
+            t_end = t_i
+            best_i = i
+        end
+    end
+    clean &= retried[] == 0
+    # Re-align tracker state with the winner if it wasn't the last candidate
+    # evaluated.  The walk is not always the winner's first walk: find_zero's
+    # init! proposes the first step under the options the previous call left
+    # behind.  A rejection on it is retried, which can bring the state into the
+    # floor; t_end is the first walk's either way, as it always was.
+    if best_i !== neg_indices[end]
+        find_zero(tracker, copy(x_snap), best_i, t_cur, t_previous, tol; retried=retried)
+    end
+    FIND_ZERO_STATS.retried += retried[]
+    # At the first crossing every other species is still present.  One below
+    # the floor there crossed earlier and was missed: walking back from the
+    # far end, its own refinement stopped at a later zero.
+    clean &= all(xᵢ -> real(xᵢ) >= -tol, tracker.state.x)
+    return t_end, best_i, clean
+end
+
 function find_event(p_start, p_target, x_start, ws, tol;
                     check_stability::Bool=true, λ_tol=LAMBDA_TOL,
                     check_invasibility::Bool=false,
@@ -480,11 +608,28 @@ function find_event(p_start, p_target, x_start, ws, tol;
     # onset, which lives on the auxiliary tracker.
     x_crit_keep = nothing
 
+    # The retake of a crossing step whose refinement is not clean (see
+    # refine_crossing above): the state each step starts from, the main loop's
+    # own step options to restore after find_zero has rewritten them, and the
+    # far end of the retaken step, past which the step cap is lifted.
+    x_near = collect(Float64, x_start)
+    main_max_step_size = ws.tracker.options.max_step_size
+    main_max_steps     = ws.tracker.options.max_steps
+    main_min_step_size = ws.tracker.options.min_step_size
+    retaken = false
+    retake_capped = false
+    t_retake_end = ws.tracker.state.t
+
     keep_tracking = true
 
     while keep_tracking
         t_previous = ws.tracker.state.t
+        x_near .= real.(ws.tracker.state.x)
         HomotopyContinuation.step!(ws.tracker)
+        if retake_capped && real(ws.tracker.state.t) <= real(t_retake_end)
+            ws.tracker.options.max_step_size = main_max_step_size
+            retake_capped = false
+        end
 
         x_current .= real.(ws.tracker.state.x)
         if !is_tracking(ws.tracker.state.code) && !is_success(ws.tracker.state.code)
@@ -510,19 +655,29 @@ function find_event(p_start, p_target, x_start, ws, tol;
                     event = :negative
                     t_cur = ws.tracker.state.t
                     x_snap = copy(x_current)
-                    best_i = neg_indices[1]
-                    t_end = find_zero(ws.tracker, copy(x_snap), best_i, t_cur, t_previous, tol)
-                    for i in neg_indices[2:end]
-                        t_i = find_zero(ws.tracker, copy(x_snap), i, t_cur, t_previous, tol)
-                        if real(t_i) > real(t_end)
-                            t_end = t_i
-                            best_i = i
+                    t_end, best_i, clean = refine_crossing(ws.tracker, x_snap, neg_indices,
+                                                           t_cur, t_previous, tol)
+                    if !clean && !retaken
+                        # Retake the step from its near end, on short steps.
+                        retaken = true
+                        ws.tracker.options.max_steps     = main_max_steps
+                        ws.tracker.options.min_step_size = main_min_step_size
+                        ws.tracker.options.max_step_size = abs(t_cur - t_previous) / RETAKE_SUBSTEPS
+                        if init!(ws.tracker, x_near, t_previous, 0.0)
+                            FIND_ZERO_STATS.retakes += 1
+                            retake_capped = true
+                            t_retake_end = t_cur
+                            event = :still_tracking
+                            continue
                         end
+                        # The near end would not restart (not seen): the
+                        # refinement as it was, which is deterministic.
+                        t_end, best_i, clean = refine_crossing(ws.tracker, x_snap, neg_indices,
+                                                               t_cur, t_previous, tol)
                     end
-                    # Re-align tracker state with the winner if it wasn't the last candidate evaluated
-                    if best_i !== neg_indices[end]
-                        find_zero(ws.tracker, copy(x_snap), best_i, t_cur, t_previous, tol)
-                    end
+                    (abs(real(ws.tracker.state.x[best_i])) <= tol &&
+                     all(xᵢ -> real(xᵢ) >= -tol, ws.tracker.state.x)) ||
+                        (FIND_ZERO_STATS.unresolved += 1)
                     keep_tracking = false
                 end
             end
@@ -548,7 +703,8 @@ function find_event(p_start, p_target, x_start, ws, tol;
             # not located: the crossing state is not on the branch — a refiner
             # that ended on a no-progress exit far past zero (x_i of −1.5, −29
             # were seen on the aguade and karatayev banks), from which init!
-            # cannot start — or λ_max sits inside find_stability's stopping band
+            # cannot start; since the retake above, only on a ray counted
+            # `unresolved` — or λ_max sits inside find_stability's stopping band
             # at the crossing itself.  Either way `unstable` at an unchanged
             # δ_c would be a failed refinement relabelled as a boundary type.
             if !keep_tracking && event === :negative && check_stability

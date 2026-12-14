@@ -83,11 +83,13 @@ end
 # the onset is located strictly before the crossing with every species present.
 # Fixtures (tests/fixtures/find_event_order*.json, provenance inside): a
 # shipped gibbs model with one ray that is reclassified and one whose crossing
-# is stable, and a shipped karatayev model with a ray whose crossing state is
-# off the branch (a refiner that ended far past zero), which must stay
-# `negative` untouched.  The expected numbers come from
-# review-1_responses/scratch/find_event_order/ (step 3 of the plan: grid of
-# track_to_params! + ODE from either side of delta_u).
+# is stable, and a shipped karatayev model with a ray whose crossing state was
+# off the branch (a refiner that ended far past zero, x_i = -29.4), which had
+# to stay `negative` untouched.  Since the find_zero fix (further down) that
+# crossing is refined on the branch, at δ = 0.2018 against 6.4622, where the
+# surviving block is stable: the ray is a stable crossing now.  The expected
+# numbers come from review-1_responses/scratch/find_event_order/ (step 3 of the
+# plan: grid of track_to_params! + ODE from either side of delta_u).
 
 @testset "zero_vanished!" begin
     tol = 1e-9
@@ -375,6 +377,69 @@ const WINDOW_FIXTURES = [joinpath(@__DIR__, "fixtures", "find_event_window.json"
                     @test on.stats["turnarounds"] == 0
                     @test abs(on.delta - Float64(ray["shipped_delta_c"])) <= 2e-9 * Float64(ray["shipped_delta_c"])
                 end
+            end
+        end
+    end
+end
+
+# ─── A crossing step whose far end is not on the scanned branch ──────────────
+#
+# find_event refines a crossing from the far end of the step that found it.
+# On the worst known case the main tracker's step from δ = 0.909 (min x = 0.18)
+# to 2.867 (min x = -1.84) lands on another branch; find_zero walked back along
+# that branch into its fold and returned δ = 2.5712 with the vanished species
+# at -1.57, which is the shipped δ_c.  With the fix the refinement is not clean
+# (a species outside the floor), the step is retaken from its near end on short
+# steps, and the crossing is refined on the scanned branch, where an
+# independent Newton march from x* (no HC tracker) puts it.  The ray before
+# it has a clean refinement: it never retakes and agrees with the pre-fix
+# code.  The rays run on one workspace in the scan's order, as in the scan.
+# Fixture: tests/fixtures/find_zero_no_progress.json, provenance inside.
+
+const ZERO_FIXTURE = joinpath(@__DIR__, "fixtures", "find_zero_no_progress.json")
+
+@testset "find_event: crossing refined on the scanned branch" begin
+    fx    = to_dict(JSON3.read(read(ZERO_FIXTURE, String)))
+    ctx   = build_hc_system(fx["model"])
+    max_pert = Float64(fx["max_pert"])
+    workspaces = Dict{Int,Any}()
+
+    for ray in fx["rays"]
+        alpha_idx = Int(ray["alpha_idx"])
+        ray_id    = Int(ray["ray_id"])
+        kind      = String(ray["kind"])
+        alpha = ctx.alpha_grid[alpha_idx]
+        ws = get!(() -> ctx.make_workspace(alpha), workspaces, alpha_idx)
+        x0 = collect(Float64, ctx.x0 isa Function ? ctx.x0(alpha) : ctx.x0)
+        u  = collect(ctx.U[:, ray_id]); u ./= norm(u)
+        reset_ray_parameters!(ws)
+        set_ray_target!(ws, u, max_pert)
+        reset_zero_stats!()
+        event, t_end, x_crit = find_event(ws.p_start, ws.p_target, x0, ws, ZERO_ABUNDANCE;
+                                          check_stability=true, λ_tol=LAMBDA_TOL)
+        delta = norm((1 - real(t_end)) .* ws.p_target)
+        stats = zero_stats_dict()
+        expected = Float64(ray["expected_delta"])
+        rtol = Float64(ray["delta_rtol"])
+        @testset "alpha $alpha_idx ray $ray_id ($kind)" begin
+            @test event === Symbol(ray["expected_flag"])
+            @test abs(delta - expected) <= rtol * expected
+            # every species present, the vanished one inside the floor
+            @test all(>=(-ZERO_ABUNDANCE), x_crit)
+            @test minimum(x_crit) <= ZERO_ABUNDANCE
+            @test stats["unresolved"] == 0
+            if kind == "no_progress_exit"
+                # was: `negative` at 2.5712, the species at -1.57
+                @test Float64(ray["pre_fix_delta"]) > 2 * delta
+                @test Float64(ray["pre_fix_x_boundary_min"]) < -1
+                @test stats["retakes"] == 1
+                # the independent march
+                march = Float64(ray["march_delta"])
+                @test abs(delta - march) <= 1e-6 * march
+            elseif kind == "clean_crossing"
+                @test stats["retakes"] == 0
+                @test stats["retried"] == 0
+                @test abs(delta - Float64(ray["pre_fix_delta"])) <= rtol * Float64(ray["pre_fix_delta"])
             end
         end
     end
