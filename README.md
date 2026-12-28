@@ -55,11 +55,22 @@ with its rates of change, and follows 28 communities with known tipping points t
 
 ## Reproducing the figures
 
-Scripts write their tables to `source_data/` unless another folder is given as last argument. Each script says at its top
-what it computes and what is in its tables. Steps marked with a time in core-hours were run on a cluster, with one job
-per community or batch; their output is at Zenodo (https://doi.org/10.5281/zenodo.19892157). Communities are independent
-of each other and all random numbers are seeded, so any of them can be recomputed alone. Writing the communities takes minutes. `pipeline/boundary_scan.jl` skips communities already done and can share out
-the work: with `3/50` as last argument it does the third of 50 parts.
+Scripts write their tables to `source_data/` unless another folder is given as last argument. Each script says at its
+top what it computes and what is in its tables. Steps marked with a time in core-hours were run on a cluster, with one
+job per community or batch; their output is at Zenodo (https://doi.org/10.5281/zenodo.19892156, version 2), except for
+the searches of Fig. 4 (`out/fig4/searches`) and the scans of the saturating communities (`out/si/scans`). Communities
+are independent of each other and all random numbers are seeded, so any of them can be recomputed alone. Writing the
+communities takes minutes. `pipeline/boundary_scan.jl` skips communities already done and can share out the work: with
+`3/50` as last argument it does the third of 50 parts.
+
+To make the tables without the cluster steps, download the five `.zip` files of that record into this folder and unpack them:
+
+```bash
+for file in fig2 fig3 fig4 fig5 si_attractors; do unzip -q $file.zip; done
+```
+
+They fill `out/` with the files that the commands below would write. Then run only the lines with `*_tables.py`. The README of
+the record says which results come from an earlier version of this code.
 
 ### Fig. 1, and the Supplementary figure on the three ways coexistence is lost
 
