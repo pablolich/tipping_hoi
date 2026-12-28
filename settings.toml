@@ -1,0 +1,38 @@
+# Numerical settings, shared by the simulations in this repository.  Only the search for the worst perturbations of Fig. 4
+# (pipeline/worst_perturbations.py) has its own, given at its top.
+# Ecological parameters (richness, interaction statistics, model constants, seeds) are arguments of the scripts in
+# reproduce/, not settings.
+
+[scan]                       # following the coexistence equilibrium along a stress to its first boundary
+directions = 128             # random stress directions per community
+largest_stress = 400.0       # a direction with no boundary up to this stress counts as "no boundary"
+zero_abundance = 1e-9        # an abundance below this has reached zero
+eigenvalue_zero = 1e-9       # the equilibrium is unstable once the leading eigenvalue exceeds this
+tracker_steps = 10000        # largest number of steps of the path tracker
+state_before = 0.99          # the state stored for alpha_eff is the one at this fraction of the boundary stress
+alphas = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]   # HOI strengths of the pairwise + HOI ensemble
+
+[scan.linear]                # communities without HOIs (alpha = 0), solved in closed form
+stability_checks = 128       # points along the direction at which stability is evaluated
+bisections = 8               # halvings of the interval that brackets the loss of stability
+
+[integrate]                  # every integration to a steady state
+relative_error = 1e-9
+absolute_error = 1e-12
+longest = 2000.0             # model time
+stop_below = 1e-11           # stop early once every |dx/dt| is below this
+settled = 1e-8               # at the end, the state counts as settled if every |dx/dt| is below this ...
+newton_distance = 1e-6       # ... or if Newton's method finds an equilibrium within this relative distance
+
+[species]
+absent_below = 1e-6          # abundance below which a species is absent
+invades_above = 0.0          # per-capita growth rate above which an absent species can invade
+
+[after_fold]
+release = 1e-3               # the community is released at the fold stress times (1 + release)
+return_seconds = 420.0       # a return run that takes longer (computer time) is given up; its fold is not drawn in Fig. 4d
+
+[alpha_eff]                  # nonlinearity of the per-capita growth rates over the region the community can reach
+points = 2000                # random points in the region
+concentration = 0.1          # Dirichlet concentration of the random weights
+seed = 20260418

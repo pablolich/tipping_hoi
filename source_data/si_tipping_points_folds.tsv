@@ -1,0 +1,29 @@
+example	variant	outcome	delta_fold	after	species_lost	period	return	return_stress
+1	gibbs_2024_Q1	one species lost	1.0982356144005665	rest	3	NaN	returned	0.5998991141319275
+2	mougi_2024	one species lost	0.8644024166509114	rest	2	NaN	returned	0.9865633163452149
+3	qian_2020_h100	one species lost	5.386150794508904	rest	4	NaN	returned	0.8410524884276092
+4	lever_2023	one species lost	0.01041272571997709	rest	5	NaN	not_returned	0.0
+5	karatayev_2023_FMI	one species lost	0.28229047298324866	rest	4	NaN	returned	0.5499274188876151
+6	aguade_gorgorio_2024	one species lost	0.22062932046580389	rest	2	NaN	returned	0.5741353545188904
+7	zenari_2026	one species lost	4.2064147280816755	rest	3	NaN	returned	0.934281207261607
+8	karatayev_2023_RMI	two or more species lost	0.41755981934330494	rest	3,4	NaN	returned	0.5098579637315124
+9	lever_2014	two or more species lost	0.8158667385600894	rest	3,4	NaN	returned	0.903773067179194
+10	hatton_2024	two or more species lost	0.06442320176862637	rest	1,2,4	NaN	not_returned	0.0
+11	gibbs_2024_Q3	two or more species lost	1.0908021808965886	rest	1,2,4	NaN	returned	0.8367729623988273
+12	aguade_gorgorio_2024	two or more species lost	0.824822235071032	rest	1,2,3	NaN	returned	0.6358093315865848
+13	zenari_2026	two or more species lost	6.460800588027205	rest	1,2,3,4	NaN	returned	0.41143895640969275
+14	aguade_gorgorio_2024	two or more species lost	1.7960278203010385	rest	1,2,3,4	NaN	not_returned	0.0
+15	gao_2016	no species lost	10.080070997154378	rest		NaN	returned	0.8187852289378638
+16	gao_2016	no species lost	15.838248474941484	rest		NaN	returned	0.06087460516393284
+17	qian_2020_h20	no species lost	0.7608254160833107	rest		NaN	returned	0.5966820651888847
+18	qian_2020_h20	no species lost	0.14892110518265333	rest		NaN	not_returned	0.0
+19	zenari_2026	no species lost	2.7701563766324266	rest		NaN	not_returned	0.0
+20	hatton_2024	no species lost	0.24779199524140866	rest		NaN	returned	0.94041829332849
+21	gibbs_2024_Q3	no species lost	0.10873159792512688	rest		NaN	not_returned	0.0
+22	aguade_gorgorio_2024	cycle	0.21257992144176896	cycle	1	289.80884472428676	returned	0.5613484403490988
+23	hatton_2024	cycle	0.03612279624567449	cycle		70.43543592762823	returned	0.2505048801787231
+24	hatton_2024	cycle	0.0385515063024755	cycle	3	261.1471926071231	not_returned	0.0
+25	gibbs_2024_Q2	cycle	1.9267243181631424	cycle		8.356080522254949	returned	0.8477734654354877
+26	gibbs_2024_Q3	cycle	4.5054228002170404	cycle	4	2.9393914831418884	returned	0.6809999999999998
+27	qian_2020_h20	cycle	0.19046929453812037	cycle		282.0049504862997	returned	0.9890000000000002
+28	zenari_2026	cycle	7.254506841386421	cycle	1	9.892002709943597	returned	0.7670000000000041

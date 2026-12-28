@@ -1,43 +1,33 @@
-# hc_tracker_utils.jl — ScanWorkspace and eigenvalue-based stability check.
-# Included by boundary_scan.jl (and figures scripts) before boundary_event_utils.jl.
-# Requires: HomotopyContinuation, LinearAlgebra, MAX_STEPS_PT (from pipeline_config.jl).
+# The path tracker of one community and the leading eigenvalue of its community matrix.
+# Needs HomotopyContinuation, LinearAlgebra and utils/settings.jl.
 
+"""
+The tracker, the compiled system and the buffers used to follow one community.
+
+At an equilibrium z of the tracked system G the community matrix is diag(scale(z)) J_G.
+"""
 mutable struct ScanWorkspace{TTracker,TCompiled}
     tracker::TTracker
     compiled_system::TCompiled
-    p_start::Vector{Float64}
-    p_target::Vector{Float64}
     p_eval::Vector{Float64}
     f_eval::Vector{Float64}
     jac_f::Matrix{Float64}
     jac_comm::Matrix{Float64}
-    x_eval::Vector{Float64}
+    scale::Function
 end
 
-# Build reusable HC buffers and tracker state for repeated scans of one system.
-function ScanWorkspace(syst::System, n_params::Int)
-    p_start  = zeros(Float64, n_params)
-    p_target = zeros(Float64, n_params)
-    p_eval   = zeros(Float64, n_params)
-    H = ParameterHomotopy(syst, p_start, p_target)
+# `system` is the system to track and `compiled` the form in which its Jacobian is evaluated.
+function ScanWorkspace(system, compiled, n::Int; scale::Function)
+    H = ParameterHomotopy(system, zeros(n), zeros(n))
     tracker = Tracker(H; options=TrackerOptions(max_steps=MAX_STEPS_PT))
-    compiled_system = CompiledSystem(syst)
-    n_state = length(syst.variables)
-    f_eval   = Vector{Float64}(undef, n_state)
-    jac_f    = Matrix{Float64}(undef, n_state, n_state)
-    jac_comm = Matrix{Float64}(undef, n_state, n_state)
-    x_eval   = Vector{Float64}(undef, n_state)
-    return ScanWorkspace(tracker, compiled_system,
-                         p_start, p_target, p_eval,
-                         f_eval, jac_f, jac_comm, x_eval)
+    return ScanWorkspace(tracker, compiled, zeros(Float64, n),
+                         Vector{Float64}(undef, n), Matrix{Float64}(undef, n, n),
+                         Matrix{Float64}(undef, n, n), scale)
 end
 
-# Evaluate the dominant community-matrix eigenvalue for the current equilibrium.
-function lambda_max_equilibrium_hc!(ws::ScanWorkspace,
-                                    x::AbstractVector{<:Real},
-                                    p::AbstractVector{<:Real})
-    evaluate_and_jacobian!(ws.f_eval, ws.jac_f, ws.compiled_system, x, p)
-    mul!(ws.jac_comm, Diagonal(x), ws.jac_f)
-    e = eigvals!(ws.jac_comm)
-    return maximum(real, e)
+"Leading eigenvalue (real part) of the community matrix at the equilibrium z under the stress dr."
+function lambda_max_equilibrium_hc!(ws::ScanWorkspace, z::AbstractVector{<:Real}, dr::AbstractVector{<:Real})
+    evaluate_and_jacobian!(ws.f_eval, ws.jac_f, ws.compiled_system, z, dr)
+    mul!(ws.jac_comm, Diagonal(ws.scale(z)), ws.jac_f)
+    return maximum(real, eigvals!(ws.jac_comm))
 end
