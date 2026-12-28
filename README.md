@@ -148,6 +148,11 @@ The remaining Supplementary figures are schematics.
 A model is a structure with the parameters of a community and one function with its per-capita growth rates; see the top
 of `utils/community_model.jl`, and `models/qian_2020.jl` for a short example.
 
+## Citation
+
+If you use this code, please cite: Lechón-Alonso, P. et al. Tipping points are typical in ecosystems with higher-order
+interactions. Preprint, https://doi.org/10.64898/2026.04.24.720639 (2026).
+
 ## Licence
 
 MIT (`LICENSE`).
