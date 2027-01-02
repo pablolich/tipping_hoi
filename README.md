@@ -25,7 +25,8 @@ scratch. The scripts that only draw the figures from the tables are not included
 ## Installation
 
 Needs [Julia](https://julialang.org) (1.12 was used; 1.10 or later) and Python (3.14 was used; 3.11 or later), on Linux
-or macOS. No special hardware. Installing takes 10–20 minutes, most of it Julia compiling its packages once.
+(Red Hat Enterprise Linux 8.4 was used) or macOS. No special hardware. Installing takes 10–20 minutes, most of it Julia
+compiling its packages once.
 
 ```bash
 git clone https://github.com/pablolich/tipping_hoi && cd tipping_hoi
